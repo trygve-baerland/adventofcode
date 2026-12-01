@@ -1,5 +1,4 @@
 using System.Numerics;
-using MathNet.Numerics;
 
 namespace AoC.Utils;
 
@@ -17,7 +16,6 @@ public static class Extensions
             yield return line;
         }
     }
-
 
     public static string GetText( this string filename )
     {
