@@ -20,19 +20,14 @@ public sealed class Day2 : IPuzzle
     public void Part1()
     {
         var data = Program;
-        var start = 'r';
-        var pos = 0;
         var distance = 0L;
 
         foreach(var el in data)
         {
             // Get position on railroad:
             var newPos = Waypoints.IndexOf(el);
-            //var travel = Helpers.ModMinus(distance, newPos);
-            var travel = Distances[pos][newPos];
+            var travel = Helpers.ModMinus(distance, newPos);
             distance += travel;
-            start = el;
-            pos = newPos;
         }
         Console.WriteLine(distance);
     }
