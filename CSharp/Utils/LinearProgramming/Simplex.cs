@@ -1,5 +1,5 @@
-using MathNet.Numerics.LinearAlgebra;
 using AoC.Utils;
+using MathNet.Numerics.LinearAlgebra;
 using Sprache;
 
 namespace AoC.Utils.LinearProgramming;

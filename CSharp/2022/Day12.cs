@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using AoC.Utils;
 namespace AoC.Y2022;
 

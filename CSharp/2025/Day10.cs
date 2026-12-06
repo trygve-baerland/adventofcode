@@ -1,7 +1,7 @@
-using Sprache;
 using AoC.Utils;
 using AoC.Utils.LinearProgramming;
 using MathNet.Numerics.LinearAlgebra;
+using Sprache;
 
 namespace AoC.Y2025;
 

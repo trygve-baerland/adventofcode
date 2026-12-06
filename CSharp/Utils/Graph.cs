@@ -13,7 +13,7 @@ record class GraphSet<T>( ISet<T> Set ) : IGraphVisitedSet<T>
     public bool Add( T item ) => Set.Add( item );
     public override string ToString()
     {
-        return $"{{{string.Join(',', Set)}}}";
+        return $"{{{string.Join( ',', Set )}}}";
     }
 
     public static GraphSet<T> Empty() => new GraphSet<T>( new HashSet<T>() );

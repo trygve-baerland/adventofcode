@@ -62,8 +62,8 @@ internal record class CharMap( char[][] Data ) : Map<char>( Data )
     public static CharMap FromFile( string path ) =>
         new( path.GetLines().Select( line => line.ToCharArray() ).ToArray() );
 
-    public static CharMap FromString(string content) =>
-        new( content.Split('\n').Select(line => line.ToCharArray()).ToArray());
+    public static CharMap FromString( string content ) =>
+        new( content.Split( '\n' ).Select( line => line.ToCharArray() ).ToArray() );
 
     public override string ToString()
     {

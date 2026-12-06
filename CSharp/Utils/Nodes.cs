@@ -1,7 +1,5 @@
 using System.Globalization;
 using System.Numerics;
-using System.Security.Cryptography;
-using AoC.Y2023;
 using MathNet.Numerics.LinearAlgebra;
 
 namespace AoC.Utils;
@@ -55,6 +53,19 @@ where T : INumber<T>
             current += dir;
         }
         if ( includeEnd ) yield return other;
+    }
+
+    public IEnumerable<Node2D<T>> NodesAtDistanceFrom( T dist )
+    {
+        var up = this + dist * Tangent2D<T>.Up;
+        var down = this + dist * Tangent2D<T>.Down;
+        var left = this + dist * Tangent2D<T>.Left;
+        var right = this + dist * Tangent2D<T>.Right;
+        var idist = int.CreateChecked( dist );
+        return up.Along( Tangent2D<T>.Left - Tangent2D<T>.Up ).Take( idist )
+        .Then( left.Along( Tangent2D<T>.Down - Tangent2D<T>.Left ).Take( idist ) )
+        .Then( down.Along( Tangent2D<T>.Right - Tangent2D<T>.Down ).Take( idist ) )
+        .Then( right.Along( Tangent2D<T>.Up - Tangent2D<T>.Right ).Take( idist + 1 ) );
     }
 
     public IEnumerable<Node2D<T>> Along( Tangent2D<T> dir ) => this.FixPoint( n => n + dir );
@@ -230,14 +241,14 @@ where T : INumber<T>
 
     public MathNet.Numerics.LinearAlgebra.Vector<double> Concatenate( Tangent3D<T> other ) =>
         MathNet.Numerics.LinearAlgebra.Vector<double>.Build.Dense(
-            new double[] {
+            [
                 double.CreateChecked(X),
                 double.CreateChecked(Y),
                 double.CreateChecked(Z),
                 double.CreateChecked(other.X),
                 double.CreateChecked(other.Y),
                 double.CreateChecked(other.Z)
-            }
+            ]
         );
 
     public T L2() => X * X + Y * Y + Z * Z;
@@ -249,8 +260,7 @@ public static class NodeExtension
     where T : INumber<T>
     {
         return ( int ) System.Math.Round( curve.TakeTwo()
-            .Select( edge => (edge.Item1 - node).Angle( edge.Item2 - node ) )
-            .Sum() / (2 * System.Math.PI)
+            .Sum( edge => (edge.Item1 - node).Angle( edge.Item2 - node ) ) / (2 * System.Math.PI)
         );
     }
 }

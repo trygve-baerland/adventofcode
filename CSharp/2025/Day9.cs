@@ -1,6 +1,6 @@
 
-using Sprache;
 using AoC.Utils;
+using Sprache;
 
 namespace AoC.Y2025;
 
