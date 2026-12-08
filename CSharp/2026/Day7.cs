@@ -1,5 +1,3 @@
-using System.Formats.Tar;
-using System.Reflection.Metadata.Ecma335;
 using System.Text;
 using AoC.Utils;
 using Sprache;
@@ -22,20 +20,21 @@ D is between E and B";
     public void Part1()
     {
         var data = Data;
-        Console.WriteLine(data);
         Console.WriteLine(data.LocationFor("SHOVEL"));
     }
 
     public void Part2()
     {
         var data = Data;
-        //Console.WriteLine($"""BH is at {data.LocationFor("BH")}""");
-        var ident = "SPT";
-        Console.WriteLine($"""{ident} is in:""");
-        Console.Write("\t");
-        Console.WriteLine($"""{string.Join("\n\t", data.InstructionsWith(ident))}""");
-        Console.WriteLine($"{ident} at {data.LocationFor(ident)}");
-        Console.WriteLine(data.LocationFor("X"));
+        var ident = "X";
+        while(data.Sweep())
+        {
+            if (data.HasLocation(ident))
+            {
+                Console.WriteLine($"{ident}: {data.Locations[ident]}");
+                break;
+            }
+        }
     }
 }
 
@@ -67,100 +66,188 @@ public record struct LocationInstruction(string Ident, LocationRelation Relation
         sb.Append($"{Relation}");
         return sb.ToString();
     }
+
+    public IEnumerable<string> NeighborsFrom(string ident)
+    {
+        switch (Relation.tpe)
+        {
+            case "from":
+                if (Ident == ident) yield return Relation.Ident1;
+                if (Relation.Ident1 == ident) yield return Ident;
+                break;
+            case "between":
+                if (Ident == ident)
+                {
+                    yield return Relation.Ident1;
+                    yield return Relation.Ident2;
+                } else
+                {
+                    yield return Ident;
+                }
+                break;
+        }
+    }
 }
 
-public struct LocationInstructions()
+public record struct DFSState(string ident, LocationInstruction inst)
 {
-    private List<LocationInstruction> Instructions {get; set;} = new();
-    private Dictionary<string, Node2D<long>> Locations {get; set;} = new();
-
-    public IEnumerable<LocationInstruction> InstructionsWith(string ident) =>
-        Instructions.Where(item => item.Ident == ident || item.Relation.Has(ident));
-
-    public Node2D<long> LocationFor(string ident)
+    public IEnumerable<DFSState> Next(IEnumerable<LocationInstruction> instructions)
     {
-        // Check if in cache:
-        if (Locations.Keys.Contains(ident)) return Locations[ident];
-        
-
-        // Get all instructions targeting ident:
-        var instructions = Instructions
-        .Where(inst => inst.Ident == ident)
-        .ToList();
-        // If any relation is "at", we resolve that first:
-        foreach(var inst in instructions)
-        {
-            if (inst.Relation.tpe == "at") return Resolve(inst);
-        }
-        foreach(var inst in instructions)
-        {
-            try
-            {
-                Console.WriteLine($"{inst.Ident} is {inst.Relation}");
-                return Resolve(inst);
-            }
-            catch ( Exception )
-            {
-                continue;
-            }
-        }
-        throw new Exception($"Unable to resolve '{ident}'");
+        var id1 = ident;
+        return inst.NeighborsFrom(ident)
+        .Select(id2 => instructions
+            .Where(in2 => in2.Ident == id2)
+            .Select(in2 => new DFSState(id2, in2))
+        ).Flatten();
     }
 
-    public Node2D<long> Resolve(LocationInstruction inst)
+    public Node2D<long> Resolve(Dictionary<string, Node2D<long>> locations)
     {
+        if (locations.Keys.Contains(ident)) return locations[ident];
+        
         Node2D<long> pos;
-        var relation = inst.Relation;
-        var ident = inst.Ident;
-        switch ( relation.tpe )
+        switch (inst.Relation.tpe)
         {
             case "at":
                 pos = inst.Relation.coord;
                 break;
             case "from":
-                pos = LocationFor( relation.Ident1 ) + relation.from;
+                pos = locations[inst.Relation.Ident1] + inst.Relation.from;
                 break;
             case "between":
-                var x1 = LocationFor( relation.Ident1 );
-                var x2 = LocationFor( relation.Ident2 );
+                var x1 = locations[inst.Relation.Ident1];
+                var x2 = locations[inst.Relation.Ident2];
                 pos = new Node2D<long>( (x1.X + x2.X) / 2, (x1.Y + x2.Y) / 2 );
-                break;
+               break;
             default:
-                throw new Exception( $"Invalid relation type '{relation.tpe}'" );
+                throw new Exception( $"Invalid relation type '{inst.Relation.tpe}'" );
         }
-        Locations[ident] = pos;
+        locations[ident] = pos;
         return pos;
     }
+};
 
-    public Node2D<long> ResolveReversed(string ident, LocationInstruction inst)
+public class DFSLocationVisited : IGraphVisitedSet<DFSState>
+{
+    private HashSet<string> Explored {get; set;} = new();
+
+    public bool Contains( DFSState state ) => Explored.Contains(state.ident);
+    public bool Contains( string ident) => Explored.Contains(ident);
+    public bool Add( DFSState state) => Explored.Add(state.ident);
+}
+
+public struct LocationInstructions()
+{
+    private List<LocationInstruction> Instructions {get; set;} = new();
+    public Dictionary<string, Node2D<long>> Locations {get; private set;} = new();
+
+    private void SetLocation(string ident, Node2D<long> pos)
     {
-        Node2D<long> pos;
-        switch (inst.Relation.tpe)
-        {
-            case "from":
-                pos = LocationFor(inst.Relation.Ident1) + (-inst.Relation.from);
-                break;
-            case "between":
-
-                var x1 = LocationFor(inst.Ident);
-                Node2D<long> x2;
-                if (ident == inst.Relation.Ident1)
-                {
-                    x2 = LocationFor(inst.Relation.Ident2);
-                } else if (ident == inst.Relation.Ident2)
-                {
-                    x2 = LocationFor(inst.Relation.Ident1);
-                } else
-                {
-                    throw new Exception("HOW DID YOU GET HERE???");
-                }
-                pos = new Node2D<long>(2*x1.X - x2.X, 2*x1.Y - x2.Y);
-                break;
-            default:
-                throw new Exception($"Invalid reverse instruction '{inst.Relation.tpe}'");
-        }
+        Console.WriteLine($"Set {ident} to {pos}");
         Locations[ident] = pos;
-        return pos;
+    }
+
+    public IEnumerable<LocationInstruction> InstructionsWith(string ident) =>
+        Instructions.Where(item => item.Ident == ident || item.Relation.Has(ident));
+
+    public bool Sweep()
+    {
+        bool changed = false;
+        foreach(var instruction in Instructions)
+        {
+            var ident = instruction.Ident;
+            var rel = instruction.Relation;
+            switch (rel.tpe)
+            {
+                case "at":
+                    if (!HasLocation(ident))
+                    {
+                        changed = true;
+                        SetLocation(ident, rel.coord);
+                    }
+                    break;
+                case "from":
+                    if (HasLocations(ident, rel.Ident1) == 1)
+                    {
+                        if (!HasLocation(ident))
+                        {
+                            changed = true;
+                            SetLocation(ident, Locations[rel.Ident1] + rel.from);
+                        }
+                        if (!HasLocation(rel.Ident1))
+                        {
+                            changed = true;
+                            SetLocation(rel.Ident1, Locations[ident] + (-rel.from));
+                        }
+                    }
+                    break;
+                case "between":
+                    if (HasLocations(ident, rel.Ident1, rel.Ident2) == 2)
+                    {
+                        if (!HasLocation(ident))
+                        {
+                            changed = true;
+                            var x1 = Locations[rel.Ident1];
+                            var x2 = Locations[rel.Ident2];
+                            SetLocation(ident, new Node2D<long>((x1.X + x2.X)/2, (x1.Y + x2.Y)/2));
+                        }
+                        if (!HasLocation(rel.Ident1))
+                        {
+                            changed = true;
+                            var x1 = Locations[ident];
+                            var x2 = Locations[rel.Ident2];
+                            SetLocation(rel.Ident1, new Node2D<long>(2*x1.X - x2.X, 2*x1.Y - x2.Y));
+                        }
+                        if (!HasLocation(rel.Ident2))
+                        {
+                            changed = true;
+                            var x1 = Locations[ident];
+                            var x2 = Locations[rel.Ident1];
+                            SetLocation(rel.Ident2, new Node2D<long>(2*x1.X - x2.X, 2*x1.Y - x2.Y));
+                        }
+                    }
+                    if (HasLocations(ident, rel.Ident1, rel.Ident2) == 1)
+                    {
+                        // In this case we need to check if there's a similar line we can use
+                        // to reduce a free variable
+                    }
+                    break;
+            }
+        }
+        return changed;
+    }
+
+    public bool HasLocation(string ident) => Locations.Keys.Contains(ident);
+    public int HasLocations(params string[] idents)
+    {
+        int count = 0;
+        foreach(var ident in idents)
+        {
+            if (HasLocation(ident)) count += 1;
+        }
+        return count;
+    }
+    public Node2D<long> LocationFor(string ident)
+    {
+        var explored = new DFSLocationVisited();
+        var source = new DFSState(ident, InstructionsWith(ident).First());
+
+        var instructions = Instructions;
+        var locs = new Dictionary<string, Node2D<long>>();
+        var dfs = Graph.DFS(
+            source,
+            node => {
+                var nexts = node.Next(instructions);
+                return nexts;
+            },
+            explored
+        );
+        foreach(var node in dfs)
+        {
+            node.Resolve(locs);
+            if (node.ident == ident) return locs[ident];
+        }
+        throw new Exception($"Unable to resolve '{ident}'");
     }
 
     public static LocationInstructions FromString(string s)
