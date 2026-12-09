@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 using AoC.Utils;
 using Sprache;
@@ -26,15 +27,43 @@ D is between E and B";
     public void Part2()
     {
         var data = Data;
+        var counter = 0;
         var ident = "X";
         while(data.Sweep())
         {
+            counter += 1;
+            Console.WriteLine($"Sweep #{counter}");
             if (data.HasLocation(ident))
             {
                 Console.WriteLine($"{ident}: {data.Locations[ident]}");
                 break;
             }
         }
+        Console.WriteLine($"{counter} sweeps");
+        var missing = data
+        .AllIdentifiers()
+        .Where(ident => !data.HasLocation(ident)).ToHashSet();
+        Console.WriteLine($"Missing identifiers: {missing.Count()}");
+
+        var withMissing = missing.Select(ident => data.InstructionsWith(ident))
+        .Flatten()
+        .ToHashSet()
+        .Select(inst => {
+                string[] ids = [inst.Ident, inst.Relation.Ident1, inst.Relation.Ident2];
+                Console.WriteLine(inst);
+                foreach ( var identt in  ids)
+                {
+                    if (data.HasLocation(identt))
+                    {
+                        Console.WriteLine($"\t{identt} is at {data.Locations[identt]}");
+                    }
+                }   
+                return inst;
+            }).ToHashSet();
+        var tmpIdent = "HMK";
+        Console.WriteLine($"Path for {tmpIdent}:\n{string.Join('\n', data.From(tmpIdent))}");
+        Console.WriteLine($"Number of lines: {withMissing.Count()}");
+        Console.WriteLine($"{data.LocationFor(ident)}");
     }
 }
 
@@ -67,6 +96,9 @@ public record struct LocationInstruction(string Ident, LocationRelation Relation
         return sb.ToString();
     }
 
+    public bool Has(string ident) => 
+        Ident == ident || Relation.Ident1 == ident || Relation.Ident2 == ident;
+
     public IEnumerable<string> NeighborsFrom(string ident)
     {
         switch (Relation.tpe)
@@ -86,6 +118,27 @@ public record struct LocationInstruction(string Ident, LocationRelation Relation
                 }
                 break;
         }
+    }
+
+    public int CompareBetweens(LocationInstruction rinst)
+    {
+        if (rinst.Relation.tpe != "between") return -1;
+        int count = 0;
+        if (Ident == rinst.Ident) count += 1;
+        if (Relation.Ident1 == rinst.Relation.Ident1) count += 1;
+        if (Relation.Ident2 == rinst.Relation.Ident2) count += 1;
+        if (Relation.Ident1 == rinst.Relation.Ident2) count += 1;
+        if (Relation.Ident2 == rinst.Relation.Ident1) count += 1;
+        return count;
+    }
+    
+    public (string lhs, string rhs) XOR(LocationInstruction rinst)
+    {
+        if (Ident != rinst.Ident) return (Ident, rinst.Ident);
+        if (Relation.Ident1 == rinst.Relation.Ident1) return (Relation.Ident2, Relation.Ident2);
+        if (Relation.Ident2 == rinst.Relation.Ident2) return (Relation.Ident1, rinst.Relation.Ident1);
+        if (Relation.Ident1 == rinst.Relation.Ident2) return (Relation.Ident2, rinst.Relation.Ident1);
+        return (Relation.Ident1, rinst.Relation.Ident2);
     }
 }
 
@@ -143,13 +196,24 @@ public struct LocationInstructions()
 
     private void SetLocation(string ident, Node2D<long> pos)
     {
-        Console.WriteLine($"Set {ident} to {pos}");
+        //Console.WriteLine($"Set {ident} to {pos}");
         Locations[ident] = pos;
     }
 
     public IEnumerable<LocationInstruction> InstructionsWith(string ident) =>
         Instructions.Where(item => item.Ident == ident || item.Relation.Has(ident));
 
+    public IEnumerable<string> AllIdentifiers()
+    {
+        var set = new HashSet<string>();
+        foreach(var inst in Instructions)
+        {
+            set.Add(inst.Ident);
+            if (inst.Relation.Ident1 != "") set.Add(inst.Relation.Ident1);
+            if (inst.Relation.Ident2 != "") set.Add(inst.Relation.Ident2);
+        }
+        return set;
+    }
     public bool Sweep()
     {
         bool changed = false;
@@ -210,11 +274,159 @@ public struct LocationInstructions()
                     {
                         // In this case we need to check if there's a similar line we can use
                         // to reduce a free variable
+                        foreach(var (lhs, rhs) in CloseBetweens(instruction))
+                        {
+                            if (Locations.ContainsKey(lhs) && !Locations.ContainsKey(rhs))
+                            {
+                                changed = true;
+                                SetLocation(rhs, Locations[lhs]);
+                            }
+                            if (Locations.ContainsKey(rhs) && !Locations.ContainsKey(lhs))
+                            {
+                                changed = true;
+                                SetLocation(lhs, Locations[rhs]);
+                            }
+                        }
+                    }
+                    if (HasLocations(ident, rel.Ident1, rel.Ident2) == 0)
+                    {
+                        // We should now attempt to find diamond shapes:
+                        var A = rel.Ident1;
+                        // Pairs (D, T) so that A = D+T;
+                        var ADs = From(A).ToList();
+                        var B = rel.Ident2;
+                        // Pairs (E, T) so that B = E+T;
+                        var BEs = From(B).ToList();
+                        // Now find any instruction with B and E at its legs, and the center is known.
+                        var instructions = Instructions;
+                        var locs = Locations;
+                        var calc = ADs.CrossProduct(BEs).Select(p => 
+                            (p, instructions
+                                .Where(rinst => rinst.Relation.tpe == "between" && locs.ContainsKey(rinst.Ident) &&
+                                ((rinst.Relation.Ident1 == p.Item1.Item1 && rinst.Relation.Ident2 == p.Item2.Item1) || 
+                                (rinst.Relation.Ident1 == p.Item2.Item1 && rinst.Relation.Ident2 == p.Item1.Item1))
+                                ).Select(rinst => rinst.Ident))
+                        );
+                        foreach (var (((D, k, sc1, si1), (E, l, sc2, si2)), Fs) in calc)
+                        {
+                            if (sc1 != sc2 || si1 != si2 ) continue;
+                            foreach(var F in Fs)
+                            {
+                                changed=true;
+                                SetLocation(ident, Locations[F] + (k+l)/2);
+                            }
+                        }
                     }
                     break;
             }
         }
         return changed;
+    }
+
+    public IEnumerable<(string target, Tangent2D<long> vec, int pow, int sign)> From(string ident)
+    {
+        // The tuple (B, T, sc, si) should at all points encode that
+        // B = si*2^pow^sc*A + T
+        var source = (ident, new Tangent2D<long>(0,0), 0, 1);
+
+        var instructions = Instructions;
+        var data = this;
+        Console.WriteLine($"Sweeping {ident}");
+        return Graph.BFS(
+            source,
+            node => instructions.Where(inst => inst.Relation.tpe == "from" && 
+                (inst.Relation.Ident1 == node.ident || inst.Ident == node.ident)
+                ).Select(inst => {
+                    if (node.ident == inst.Ident)
+                    {
+                     return (inst.Relation.Ident1, node.Item2 + inst.Relation.from, node.Item3, node.Item4);
+                    }
+                    return (inst.Ident, node.Item2 - inst.Relation.from, node.Item3, node.Item4);
+                } )
+                .Then(data.EqualBetweensFor(node.ident)
+                    .Select(rident => (rident, node.Item2, node.Item3, node.Item4))
+                )
+                .Then(data.ConnectThroughBetween(node.ident, node.Item2)
+                    .Select(item => (item.ident, node.Item2+item.vec, node.Item3 + item.scale, node.Item4*item.sign))
+                )
+        ).Select(item => {
+            Console.WriteLine($"At {item.node}");
+            return item.node;
+        } );
+    }
+
+    private IEnumerable<string> EqualBetweensFor(string ident)
+    {
+        // We want to find any pair of "between" relations that state that ident equal
+        // to some other node.
+        var instruction = Instructions;
+        var data = this;
+        return Instructions.Where(inst => inst.Relation.tpe == "between" && inst.Has(ident))
+            .Select(inst => data.CloseBetweens(inst)
+                .Where(p => p.lhs == ident)
+                .Select(p => p.rhs)
+            ).Flatten();
+    }
+
+    private IEnumerable<(string ident, Tangent2D<long> vec, int scale, int sign)> ConnectThroughBetween(string ident, Tangent2D<long> vec)
+    {
+        var self = this;
+        return Instructions.Where(inst => inst.Relation.tpe == "between" &&
+            inst.Relation.Has(ident) && self.NumFoundIn(inst) == 1 &&
+            !self.HasLocation(ident)
+        ).Select(inst => {
+            // At this point A = si*2^sc*A' + T
+            var A = ident;
+            Tangent2D<long> C = new(0,0);
+            string B = "";
+            // The B - A' - C case: 2A = B + C
+            // Assume C is already found, then:
+            // => B = 2A - C
+            if (A == inst.Ident)
+            {
+                if (self.HasLocation(inst.Relation.Ident1)) {
+                    C = self.Locations[inst.Relation.Ident1].ToTangent();
+                    B = inst.Relation.Ident2;
+                }
+                else {
+                    C = self.Locations[inst.Relation.Ident2].ToTangent();
+                    B = inst.Relation.Ident1;
+                }
+                return (B, 2*vec - C, 1, 1);
+            }
+            // A - C - B: 2C = A + B => B = 2C - A
+            // A - B - C: 2B = A + C => B = (A + C)/2
+            if (self.HasLocation(inst.Ident))
+            {
+                C = self.Locations[inst.Ident].ToTangent();
+                B = ident == inst.Relation.Ident1 ? inst.Relation.Ident2 : inst.Relation.Ident1;
+                return (B, 2*C - vec, 0, -1);
+            }
+            else
+            {
+                B = inst.Ident;                
+                var Cid = ident == inst.Relation.Ident1 ? inst.Relation.Ident2 : inst.Relation.Ident1;
+                C = self.Locations[Cid].ToTangent();
+                return (B, (vec + C)/2, -1, 1);
+            }
+        } );
+    }
+
+    private int NumFoundIn(LocationInstruction inst) =>
+        HasLocations(inst.Ident, inst.Relation.Ident1, inst.Relation.Ident2);
+
+    public IEnumerable<(string lhs, string rhs)> CloseBetweens(LocationInstruction inst)
+    {
+        if (inst.Relation.tpe != "between")
+        {
+            throw new Exception($"What are you even doing here with {inst}");
+        }
+        // Go through every instruction:
+        return Instructions.Where(rinst => inst.CompareBetweens(rinst) == 2)
+        .Select(rinst => {
+            //Console.WriteLine($"'{inst}' and '{rinst}' are close!");
+            return inst.XOR(rinst);
+        } );
     }
 
     public bool HasLocation(string ident) => Locations.Keys.Contains(ident);
@@ -264,9 +476,6 @@ public struct LocationInstructions()
 }
 static partial class Helpers
 {
-    public static readonly Parser<int> Placeholder =
-        Parse.Number.Select(int.Parse);
-
     public static readonly Parser<string> LocationName =
         Parse.Letter.AtLeastOnce().Select(chrs => string.Concat(chrs));
 
