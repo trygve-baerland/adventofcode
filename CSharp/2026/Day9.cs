@@ -127,6 +127,15 @@ internal record class MapWithTraces(CharMap Map)
             }
         }
         // Next, we should go through each group and try to find the valid configuration.
+        foreach(var group in groups)
+        {
+            Console.WriteLine($"Group has {group.Count()} elements");
+            foreach(var p in group)
+            {
+                Console.WriteLine($"{p}: {string.Join(',', PossibilitiesAt(p))}");
+            }
+            Console.WriteLine($"=================================");
+        }
     }
 
 
