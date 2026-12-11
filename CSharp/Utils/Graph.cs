@@ -91,6 +91,55 @@ public static class Graph
         }
     }
 
+    public static IEnumerable<(TNode node, long dist)> AStar<TNode>(
+        TNode source,
+        Func<TNode, IEnumerable<TNode>> adjacentNodes,
+        Func<TNode, long> heuristic,
+        IGraphVisitedSet<TNode> seen
+    )
+    where TNode : IEquatable<TNode>
+    {
+        var queue = new PriorityQueue<TNode, long>();
+        var g = new Dictionary<TNode, long>();
+
+        queue.Enqueue( source, heuristic( source ) );
+        g[source] = 0L;
+
+        while ( queue.TryDequeue( out var node, out var score ) )
+        {
+            if ( !seen.Contains( node ) )
+            {
+                seen.Add( node );
+                yield return (node, g[node]);
+            }
+
+            var tentativeG = g[node] + 1;
+            foreach ( var w in adjacentNodes( node ) )
+            {
+                var oldG = g.GetValueOrDefault( w, long.MaxValue );
+                if ( tentativeG < oldG )
+                {
+                    g[w] = tentativeG;
+                    if ( !seen.Contains( w ) )
+                    {
+                        queue.Enqueue( w, g[w] + heuristic( w ) );
+                    }
+                }
+            }
+        }
+    }
+
+    public static IEnumerable<(TNode node, long dist)> AStar<TNode>(
+        TNode source,
+        Func<TNode, IEnumerable<TNode>> adjacentNodes,
+        Func<TNode, long> heuristic
+    )
+    where TNode : IEquatable<TNode>
+    {
+        var explored = GraphSet<TNode>.Empty();
+        return AStar( source, adjacentNodes, heuristic, explored );
+    }
+
     public static IEnumerable<T> DFS<T>( T source, Func<T, IEnumerable<T>> adjacentNodes )
     where T : IEquatable<T>
     {

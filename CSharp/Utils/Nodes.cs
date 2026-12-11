@@ -115,10 +115,10 @@ where T : INumber<T>
         new( lhs.X * rhs, lhs.Y * rhs );
     public static Tangent2D<T> operator *( T lhs, Tangent2D<T> rhs ) =>
         rhs * lhs;
-    public static Tangent2D<T> operator -(Tangent2D<T> t) =>
-        new(-t.X, -t.Y);
-    public static Tangent2D<T> operator /(Tangent2D<T> t, T s) =>
-        new(t.X/s, t.Y/s);
+    public static Tangent2D<T> operator -( Tangent2D<T> t ) =>
+        new( -t.X, -t.Y );
+    public static Tangent2D<T> operator /( Tangent2D<T> t, T s ) =>
+        new( t.X / s, t.Y / s );
 
 
     public static readonly Tangent2D<T> Up = new( -T.One, T.Zero );
