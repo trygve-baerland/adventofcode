@@ -1,6 +1,6 @@
-using System.Runtime.CompilerServices;
 using System.Text;
 using AoC.Utils;
+using MathNet.Numerics.LinearAlgebra;
 using Sprache;
 namespace AoC.Y2026;
 
@@ -27,43 +27,9 @@ D is between E and B";
     public void Part2()
     {
         var data = Data;
-        var counter = 0;
         var ident = "X";
-        while(data.Sweep())
-        {
-            counter += 1;
-            Console.WriteLine($"Sweep #{counter}");
-            if (data.HasLocation(ident))
-            {
-                Console.WriteLine($"{ident}: {data.Locations[ident]}");
-                break;
-            }
-        }
-        Console.WriteLine($"{counter} sweeps");
-        var missing = data
-        .AllIdentifiers()
-        .Where(ident => !data.HasLocation(ident)).ToHashSet();
-        Console.WriteLine($"Missing identifiers: {missing.Count()}");
-
-        var withMissing = missing.Select(ident => data.InstructionsWith(ident))
-        .Flatten()
-        .ToHashSet()
-        .Select(inst => {
-                string[] ids = [inst.Ident, inst.Relation.Ident1, inst.Relation.Ident2];
-                Console.WriteLine(inst);
-                foreach ( var identt in  ids)
-                {
-                    if (data.HasLocation(identt))
-                    {
-                        Console.WriteLine($"\t{identt} is at {data.Locations[identt]}");
-                    }
-                }   
-                return inst;
-            }).ToHashSet();
-        var tmpIdent = "HMK";
-        Console.WriteLine($"Path for {tmpIdent}:\n{string.Join('\n', data.From(tmpIdent))}");
-        Console.WriteLine($"Number of lines: {withMissing.Count()}");
-        Console.WriteLine($"{data.LocationFor(ident)}");
+        var positions = LocationMatrix.FromInstructions(data.Instructions);
+        Console.WriteLine(positions.PositionAt(ident));
     }
 }
 
@@ -85,6 +51,92 @@ public record struct LocationRelation(string tpe, Node2D<long> coord, Tangent2D<
     }
 
     public bool Has(string ident) => ident == Ident1 || ident == Ident2;
+}
+
+public class LocationMatrix
+{
+    public List<string> Idents = new();
+    public Matrix<double> Positions = Matrix<double>.Build.DenseIdentity(0);
+    public static LocationMatrix FromInstructions(List<LocationInstruction> instructions)
+    {
+        var allIdents = instructions.Select(inst => new List<string>(){inst.Ident, inst.Relation.Ident1, inst.Relation.Ident2})
+            .Flatten()
+            .Where(ident => ident != "")
+            .ToHashSet()
+            .ToList();
+
+        var indexOf = (string ident) => {
+            return allIdents.IndexOf(ident);
+        };
+        
+        var N = allIdents.Count();
+        var rows = new List<Vector<double>>();
+        var rhsRows = new List<Vector<double>>();
+
+        foreach (var inst in instructions)
+        {
+            var row = Vector<double>.Build.Dense(N, 0.0);
+            var rhsRow = Vector<double>.Build.Dense(2, 0.0);
+            switch (inst.Relation.tpe)
+            {
+                case "at":
+                    row[indexOf(inst.Ident)] = 1.0;
+                    var X = inst.Relation.coord;
+                    rhsRow[0] = X.X;
+                    rhsRow[1] = X.Y;
+                    break;
+                case "from":
+                    row[indexOf(inst.Ident)] = 1.0;
+                    row[indexOf(inst.Relation.Ident1)] = -1.0;
+                    var T = inst.Relation.from;
+                    rhsRow[0] = T.X;
+                    rhsRow[1] = T.Y;
+                    break;
+                case "between":
+                    row[indexOf(inst.Ident)] = 2.0;
+                    row[indexOf(inst.Relation.Ident1)] = -1.0;
+                    row[indexOf(inst.Relation.Ident2)] = -1.0;
+                    break;
+                default:
+                    throw new Exception($"Unexpected operation '{inst.Relation.tpe}'");
+            }
+            rows.Add(row);
+            rhsRows.Add(rhsRow);
+        }
+        var A = Matrix<double>.Build.DenseOfRowVectors(rows.ToArray());
+        var b = Matrix<double>.Build.DenseOfRowVectors(rhsRows.ToArray());
+        var SVD = A.Svd(true);
+        var s = SVD.S;
+        int r = RankFromTolerance(s, A.RowCount, A.ColumnCount);
+
+        var Ur = SVD.U.SubMatrix(0, A.RowCount, 0, r);
+        var VTr = SVD.VT.SubMatrix(0, r, 0, A.ColumnCount);
+
+        var c0 = Ur.TransposeThisAndMultiply(b.Column(0)).PointwiseDivide(s.SubVector(0, r));
+        var c1 = Ur.TransposeThisAndMultiply(b.Column(1)).PointwiseDivide(s.SubVector(0, r));
+
+        var x = VTr.TransposeThisAndMultiply(Matrix<double>.Build.DenseOfColumns([c0, c1]));
+
+        return new LocationMatrix{
+            Idents = allIdents,
+            Positions = x
+        };
+    }
+
+    static int RankFromTolerance(Vector<double> s, int m, int n)
+    {
+        const double eps = 2.220446049250313e-16;
+        double tol = s[0] * System.Math.Max(m, n) * eps;
+        int r = 0;
+        while (r < s.Count && s[r] > tol) r++;
+        return r;
+    }
+
+    public (double, double) PositionAt(string ident)
+    {
+        var index = Idents.IndexOf(ident);
+        return (Positions[index, 0], Positions[index, 1]);
+    }
 }
 public record struct LocationInstruction(string Ident, LocationRelation Relation)
 {
@@ -191,7 +243,7 @@ public class DFSLocationVisited : IGraphVisitedSet<DFSState>
 
 public struct LocationInstructions()
 {
-    private List<LocationInstruction> Instructions {get; set;} = new();
+    public List<LocationInstruction> Instructions {get; set;} = new();
     public Dictionary<string, Node2D<long>> Locations {get; private set;} = new();
 
     private void SetLocation(string ident, Node2D<long> pos)
