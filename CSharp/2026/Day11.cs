@@ -33,38 +33,38 @@ acc = acc + -359";
     {
         var data = Data;
         var want = new Interval<long>( 2026, 2026 );
-        IEnumerable<Interval<long>> seed = new List<Interval<long>>{want};
-        var result = data.Reverse().Aggregate(seed, (acc, inst) => {
-            return acc.Select(interval => inst.Inverse(interval)).Flatten().ToList();
-        }).Sum(seg => seg.Count());
-        Console.WriteLine(result);
+        IEnumerable<Interval<long>> seed = new List<Interval<long>> { want };
+        var result = data.Reverse().Aggregate( seed, ( acc, inst ) => {
+            return acc.Select( interval => inst.Inverse( interval ) ).Flatten().ToList();
+        } ).Sum( seg => seg.Count() );
+        Console.WriteLine( result );
     }
 }
 
-public record struct LinearSegment(long x, long y, bool leftOf, bool positive)
+public record struct LinearSegment( long x, long y, bool leftOf, bool positive )
 {
     private Interval<long> Range()
     {
-        if (leftOf && positive) return new Interval<long>(long.MinValue, y);
-        if (leftOf && !positive) return new Interval<long>(y, long.MaxValue);
-        if (!leftOf && positive) return new Interval<long>(y, long.MaxValue);
-        return new Interval<long>(long.MinValue, y);
+        if ( leftOf && positive ) return new Interval<long>( long.MinValue, y );
+        if ( leftOf && !positive ) return new Interval<long>( y, long.MaxValue );
+        if ( !leftOf && positive ) return new Interval<long>( y, long.MaxValue );
+        return new Interval<long>( long.MinValue, y );
     }
 
     private Interval<long> Domain()
     {
-        if (leftOf) return new Interval<long>(long.MinValue, x);
-        return new Interval<long>(x, long.MaxValue);
+        if ( leftOf ) return new Interval<long>( long.MinValue, x );
+        return new Interval<long>( x, long.MaxValue );
     }
 
-    public Interval<long>? FromRangeToDomain(Interval<long> ys)
+    public Interval<long>? FromRangeToDomain( Interval<long> ys )
     {
-        var intersection = Range().Intersect(ys);
-        if (intersection == null) return null;
+        var intersection = Range().Intersect( ys );
+        if ( intersection == null ) return null;
         var normalized = intersection! - y;
-        if (leftOf == positive) normalized = -1*normalized;
+        if ( leftOf == positive ) normalized = -1 * normalized;
         // Now we need to map these to xs... somehow.
-        if (leftOf) return x - normalized;
+        if ( leftOf ) return x - normalized;
         return x + normalized;
     }
 }
@@ -81,37 +81,39 @@ public record struct Instruction( char op, IAccumulateLeaf lhs, IAccumulateLeaf 
 
     public (LinearSegment left, LinearSegment right) ToSegments()
     {
-        if (cond == null) throw new Exception("We shouldn't be here!");
+        if ( cond == null ) throw new Exception( "We shouldn't be here!" );
         // When is the linear segment of the left positive?
         var leftPositive = cond.Value.op == '>' || lhs.IsAcc();
         var leftX = cond.Value.num;
         long leftY;
-        if (cond.Value.op == '<')
+        if ( cond.Value.op == '<' )
         {
-            leftY = lhs.IsAcc() ? ((Long) rhs).num : ((Long) lhs).num;
+            leftY = lhs.IsAcc() ? (( Long ) rhs).num : (( Long ) lhs).num;
             leftX -= 1;
-            if (lhs.IsAcc()) leftY += leftX;
+            if ( lhs.IsAcc() ) leftY += leftX;
             else leftY -= leftX;
-        } else
+        }
+        else
         {
             leftY = leftX;
         }
         // Finally done with left segment!
-        var left = new LinearSegment(leftX, leftY, true, leftPositive);
+        var left = new LinearSegment( leftX, leftY, true, leftPositive );
         // When is the linear segment on the right positive?
         var rightPositive = cond.Value.op == '<' || lhs.IsAcc();
         var rightX = leftX + 1;
         long rightY;
-        if (cond.Value.op == '>')
+        if ( cond.Value.op == '>' )
         {
-            rightY = lhs.IsAcc() ? ((Long) rhs).num : ((Long) lhs).num;
-            if (lhs.IsAcc()) rightY += rightX;
+            rightY = lhs.IsAcc() ? (( Long ) rhs).num : (( Long ) lhs).num;
+            if ( lhs.IsAcc() ) rightY += rightX;
             else rightY -= rightX;
-        } else
+        }
+        else
         {
             rightY = rightX;
         }
-        var right = new LinearSegment(rightX, rightY, false, rightPositive);
+        var right = new LinearSegment( rightX, rightY, false, rightPositive );
         return (left, right);
     }
 
@@ -134,22 +136,22 @@ public record struct Instruction( char op, IAccumulateLeaf lhs, IAccumulateLeaf 
 
     public IEnumerable<Interval<long>> Inverse( Interval<long> interval )
     {
-        if (cond == null)
+        if ( cond == null )
         {
-            yield return InverseWithoutCondition(interval);
+            yield return InverseWithoutCondition( interval );
             yield break;
         }
         var (left, right) = ToSegments();
-        var leftI = left.FromRangeToDomain(interval);
-        var rightI = right.FromRangeToDomain(interval);
+        var leftI = left.FromRangeToDomain( interval );
+        var rightI = right.FromRangeToDomain( interval );
 
-        if (leftI != null && rightI != null && leftI.Value.Dist(rightI.Value) <= 1)
+        if ( leftI != null && rightI != null && leftI.Value.Dist( rightI.Value ) <= 1 )
         {
-            yield return leftI.Value.Union(rightI.Value);
+            yield return leftI.Value.Union( rightI.Value );
             yield break;
         }
-        if (leftI != null) yield return leftI.Value;
-        if (rightI != null) yield return rightI.Value;
+        if ( leftI != null ) yield return leftI.Value;
+        if ( rightI != null ) yield return rightI.Value;
     }
 
     private Interval<long> InverseWithoutCondition( Interval<long> interval )
@@ -157,7 +159,7 @@ public record struct Instruction( char op, IAccumulateLeaf lhs, IAccumulateLeaf 
         var accIsLeft = lhs.IsAcc();
         var num = accIsLeft ? (( Long ) rhs).num : (( Long ) lhs).num;
         // If "acc" is LHS, it's always as an expression of the type  "y = acc + num"
-        if (accIsLeft) return interval - num;
+        if ( accIsLeft ) return interval - num;
         // If acc is RHS, it's always as an expression of the type y = num - acc => acc = num - y
         return num - interval;
     }

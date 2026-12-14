@@ -70,7 +70,7 @@ public sealed class Day10 : IPuzzle
             ).Where( item => item.node.xs.All( x => map[x] == 'S' ) )
             .Select( item => item.dist ).First();
             return dist;
-        } ).Aggregate( 1L, ( curr, next ) => curr * next);
+        } ).Aggregate( 1L, ( curr, next ) => curr * next );
         Console.WriteLine( result );
     }
 }

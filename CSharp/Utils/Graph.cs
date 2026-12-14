@@ -35,6 +35,23 @@ public static class Graph
     {
         var queue = new Queue<(T node, long dist)>();
         queue.Enqueue( (source, 0L) );
+        return BFS( adjacentNodes, visited, queue );
+    }
+
+    public static IEnumerable<(T node, long dist)> BFS<T>( Func<T, IEnumerable<T>> adjacentNodes, Queue<(T node, long dist)> queue )
+    where T : IEquatable<T>
+    {
+        var visited = GraphSet<T>.Empty();
+        return BFS( adjacentNodes, visited, queue );
+    }
+
+    public static IEnumerable<(T node, long dist)> BFS<T>(
+        Func<T, IEnumerable<T>> adjacentNodes,
+        IGraphVisitedSet<T> visited,
+        Queue<(T node, long dist)> queue
+    )
+    where T : IEquatable<T>
+    {
         while ( queue.TryDequeue( out var item ) )
         {
             var (node, dist) = item;
@@ -74,6 +91,29 @@ public static class Graph
     {
         var queue = new PriorityQueue<TNode, TWeight>();
         queue.Enqueue( source, TWeight.Zero );
+        return Dijkstra( adjacentNodes, seen, queue );
+
+    }
+
+    public static IEnumerable<(TNode node, TWeight weight)> Dijkstra<TNode, TWeight>(
+        Func<TNode, IEnumerable<(TNode node, TWeight weight)>> adjacentNodes,
+        PriorityQueue<TNode, TWeight> queue
+    )
+    where TNode : IEquatable<TNode>
+    where TWeight : INumber<TWeight>
+    {
+        var seen = GraphSet<TNode>.Empty();
+        return Dijkstra( adjacentNodes, seen, queue );
+    }
+
+    public static IEnumerable<(TNode node, TWeight weight)> Dijkstra<TNode, TWeight>(
+        Func<TNode, IEnumerable<(TNode node, TWeight weight)>> adjacentNodes,
+        IGraphVisitedSet<TNode> seen,
+        PriorityQueue<TNode, TWeight> queue
+    )
+    where TNode : IEquatable<TNode>
+    where TWeight : INumber<TWeight>
+    {
         while ( queue.TryDequeue( out var node, out var dist ) )
         {
             if ( !seen.Contains( node ) )
@@ -90,6 +130,7 @@ public static class Graph
             }
         }
     }
+
 
     public static IEnumerable<(TNode node, long dist)> AStar<TNode>(
         TNode source,
