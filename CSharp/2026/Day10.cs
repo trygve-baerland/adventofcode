@@ -1,9 +1,4 @@
-using System.Dynamic;
-using System.Runtime.CompilerServices;
-using System.Security.Cryptography.X509Certificates;
-using System.Transactions;
 using AoC.Utils;
-using MathNet.Numerics.Financial;
 
 namespace AoC.Y2026;
 

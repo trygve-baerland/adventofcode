@@ -38,7 +38,7 @@ L...#...-.
         var data = Data;
         var counter = 0;
 
-        while (data.Repair() || data.Sweep())
+        while ( data.Repair() || data.Sweep() )
         {
             counter++;
         }
@@ -54,18 +54,18 @@ internal class MapWithTraces
     private readonly Dictionary<Node2D<int>, char> Traces;
     private readonly DisjointSetForest<Node2D<int>> DSU;
 
-    public MapWithTraces(CharMap map)
+    public MapWithTraces( CharMap map )
     {
         Map = map;
         Traces = new();
-        DSU = new(Map.Coordinates().Where(p => Map[p] != '#'));
+        DSU = new( Map.Coordinates().Where( p => Map[p] != '#' ) );
 
-        foreach(var p in Map.Coordinates())
+        foreach ( var p in Map.Coordinates() )
         {
-            var c = At(p);
-            if (c != '#' && c != '.')
+            var c = At( p );
+            if ( c != '#' && c != '.' )
             {
-                SetAt(p, c);
+                SetAt( p, c );
             }
         }
     }
@@ -89,11 +89,11 @@ internal class MapWithTraces
     {
         Traces[p] = v;
         // We should also merge sets at this point.
-        foreach (var dir in DirsForTraceType[v])
+        foreach ( var dir in DirsForTraceType[v] )
         {
             var q = p + dir;
             {
-                DSU.Union(p, q);
+                DSU.Union( p, q );
             }
         }
     }
@@ -140,12 +140,12 @@ internal class MapWithTraces
             var c = At( p );
             if ( c != '.' ) continue;
             var poss = PossibilitiesAt( p )
-            .Where(cand => {
+            .Where( cand => {
                 // We need to check that the two directions for cand
                 // do not close to the same group:
                 var d1 = DirsForTraceType[cand].First();
                 var d2 = DirsForTraceType[cand].Last();
-                return DSU.Find(p+d1) != DSU.Find(p+d2);
+                return DSU.Find( p + d1 ) != DSU.Find( p + d2 );
             } )
             .ToList();
             if ( poss.Count() == 1 )
