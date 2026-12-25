@@ -5,9 +5,9 @@ namespace AoC.Utils;
 public class DisjointSetForest<T>
 where T : IEquatable<T>
 {
-    T[] items;
-    int[] parent;
-    int[] rank;
+    private readonly T[] items;
+    private readonly int[] parent;
+    private readonly int[] rank;
 
     public DisjointSetForest(IEnumerable<T> elements)
     {

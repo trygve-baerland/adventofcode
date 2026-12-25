@@ -6,12 +6,16 @@ namespace AoC.Y2026;
 
 public sealed class Day9 : IPuzzle
 {
-    private static readonly string Example = @"...#..
-......
-F...F.
-L..7..
-......
-...#..";
+    private static readonly string Example = @"..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........";
 
     private static readonly MapWithTraces TestData = MapWithTraces.FromString( Example );
     private static readonly MapWithTraces Data = MapWithTraces.FromString( AoCInput.GetPuzzleData( 2026, 9 ) );
@@ -33,21 +37,40 @@ L..7..
     {
         var data = Data;
         var counter = 0;
-        while ( data.Sweep() )
+
+        while (data.Repair() || data.Sweep())
         {
             counter++;
         }
-        data.Repair();
         var result = data.Map.Coordinates()
             .Sum( data.PrintTimeAt );
         Console.WriteLine( result );
     }
 }
 
-internal record class MapWithTraces( CharMap Map )
+internal class MapWithTraces
 {
-    public Dictionary<Node2D<int>, char> Traces = new();
-    private Dictionary<char, List<Tangent2D<int>>> DirsForTraceType = new Dictionary<char, List<Tangent2D<int>>> {
+    public readonly CharMap Map;
+    private readonly Dictionary<Node2D<int>, char> Traces;
+    private readonly DisjointSetForest<Node2D<int>> DSU;
+
+    public MapWithTraces(CharMap map)
+    {
+        Map = map;
+        Traces = new();
+        DSU = new(Map.Coordinates().Where(p => Map[p] != '#'));
+
+        foreach(var p in Map.Coordinates())
+        {
+            var c = At(p);
+            if (c != '#' && c != '.')
+            {
+                SetAt(p, c);
+            }
+        }
+    }
+
+    private static readonly Dictionary<char, Tangent2D<int>[]> DirsForTraceType = new() {
         ['|'] = [Tangent2D<int>.Up, Tangent2D<int>.Down],
         ['-'] = [Tangent2D<int>.Left, Tangent2D<int>.Right],
         ['F'] = [Tangent2D<int>.Right, Tangent2D<int>.Down],
@@ -65,6 +88,14 @@ internal record class MapWithTraces( CharMap Map )
     public void SetAt( Node2D<int> p, char v )
     {
         Traces[p] = v;
+        // We should also merge sets at this point.
+        foreach (var dir in DirsForTraceType[v])
+        {
+            var q = p + dir;
+            {
+                DSU.Union(p, q);
+            }
+        }
     }
 
     public long PrintTimeAt( Node2D<int> p )
@@ -81,6 +112,7 @@ internal record class MapWithTraces( CharMap Map )
         var factor = ( long ) (1 + p.X + 1000 * p.Y);
         return baseNum * factor;
     }
+
     public static MapWithTraces FromString( string s ) => new( CharMap.FromString( s ) );
 
     public bool Sweep()
@@ -100,43 +132,30 @@ internal record class MapWithTraces( CharMap Map )
         return changed;
     }
 
-    public void Repair()
+    public bool Repair()
     {
-        // Get all coordinates in need of repair:
-        var needsRepair = Map.Coordinates()
-        .Where( p => At( p ) == '.' )
-        .ToList();
-
-        // We should try to group them:
-        var groups = new List<HashSet<Node2D<int>>>();
-        var self = this;
-        foreach ( var p in needsRepair )
+        var changed = false;
+        foreach ( var p in Map.Coordinates() )
         {
-            if ( !groups.Any( s => s.Contains( p ) ) )
+            var c = At( p );
+            if ( c != '.' ) continue;
+            var poss = PossibilitiesAt( p )
+            .Where(cand => {
+                // We need to check that the two directions for cand
+                // do not close to the same group:
+                var d1 = DirsForTraceType[cand].First();
+                var d2 = DirsForTraceType[cand].Last();
+                return DSU.Find(p+d1) != DSU.Find(p+d2);
+            } )
+            .ToList();
+            if ( poss.Count() == 1 )
             {
-                groups.Add( Graph.BFS(
-                    p,
-                    node => Tangent2D<int>.Directions()
-                        .Select( d => node + d )
-                        .Where( q => self.Map.Contains( q ) && self.At( q ) == '.' )
-                ).Select( item => item.node )
-                .ToHashSet()
-                );
+                changed = true;
+                SetAt( p, poss.First() );
             }
         }
-        // Next, we should go through each group and try to find the valid configuration.
-        foreach ( var group in groups )
-        {
-            Console.WriteLine( $"Group has {group.Count()} elements" );
-            foreach ( var p in group )
-            {
-                Console.WriteLine( $"{p}: {string.Join( ',', PossibilitiesAt( p ) )}" );
-            }
-            Console.WriteLine( $"=================================" );
-        }
+        return changed;
     }
-
-
 
     public IEnumerable<char> PossibilitiesAt( Node2D<int> p )
     {
@@ -179,8 +198,4 @@ internal record class MapWithTraces( CharMap Map )
         }
         return builder.ToString();
     }
-}
-
-static partial class Helpers
-{
 }
