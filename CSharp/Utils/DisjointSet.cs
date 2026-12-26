@@ -2,72 +2,88 @@ using System.Text;
 
 namespace AoC.Utils;
 
+public class DisjointSet<T> : IEquatable<DisjointSet<T>>
+where
+    T: IEquatable<T>
+{
+    public T Value {get; private set;}
+    protected int rank;
+    private DisjointSet<T> parent;
+
+    public DisjointSet(T element)
+    {
+        Value = element;
+        rank = 0;
+        parent = this;
+    }
+
+    public DisjointSet<T> Find()
+    {
+        if (!Equals(parent))
+        {
+            parent = parent.Find(); 
+        }
+        return parent;
+    }
+
+    public void Union( DisjointSet<T> other )
+    {
+        var x = Find();
+        var y = other.Find();
+
+        if ( x.Equals(y) ) return;
+
+        if ( x.rank > y.rank )
+        {
+            y.parent = x;
+        }
+        else
+        {
+            x.parent = y;
+            if (x.rank == y.rank) y.rank++;
+        }
+    }
+
+    public bool Equals( DisjointSet<T>? other )
+    {
+        if (other == null) return false;
+        return Value.Equals(other.Value);
+    }
+
+    public override string ToString()
+    {
+        return Value.ToString()!;
+    }
+}
 public class DisjointSetForest<T>
 where T : IEquatable<T>
 {
-    private readonly T[] items;
-    private readonly int[] parent;
-    private readonly int[] rank;
+    private readonly DisjointSet<T>[] sets;
 
     public DisjointSetForest( IEnumerable<T> elements )
     {
-        items = elements.ToArray();
-        parent = Enumerable.Range( 0, items.Length ).ToArray();
-        rank = Enumerable.Range( 0, items.Length ).Select( _ => 0 ).ToArray();
+        sets = elements.Select(el => new DisjointSet<T>(el)).ToArray();
     }
 
-    public int Length => items.Length;
+    public int Length => sets.Length;
     public override string ToString()
     {
         var sb = new StringBuilder();
-        var groups = Enumerable.Range( 0, Length ).GroupBy( Find );
+        var groups = sets.GroupBy( s => s.Find() );
         foreach ( var g in groups )
         {
-            sb.AppendLine( $"{Value( g.Key )}: [{string.Join( ',', g.Select( i => Value( i ) ) )}]" );
+            sb.AppendLine( $"{g.Key.Value}: [{string.Join( ',', g.Select( el => el.Value ) )}]" );
         }
         return sb.ToString();
     }
 
-    public IEnumerable<T> GroupOf( T item )
-    {
-        var rootId = Find( item );
-        return Enumerable.Range( 0, Length ).Where( i => Find( i ) == rootId ).Select( i => Value( i ) );
-    }
-    public int IndexOf( T item ) => items.IndexOf( item );
+    private DisjointSet<T> SetOf(T item) => sets.First(s => s.Value.Equals(item));
+    public DisjointSet<T> Find(T item) => SetOf(item).Find();
 
-    public T Value( int index ) => items[index];
-    public int Find( T item ) => Find( IndexOf( item ) );
-    public int Find( int i )
+    public void Union(T left, T right)
     {
-        if ( i != parent[i] )
-        {
-            parent[i] = Find( parent[i] );
-        }
-        return parent[i];
-    }
-
-    public void Union( T ti, T tj )
-    {
-        Union( IndexOf( ti ), IndexOf( tj ) );
-    }
-    public void Union( int i, int j )
-    {
-        int i_id = Find( i );
-        int j_id = Find( j );
-
-        if ( i_id == j_id ) return;
-
-        if ( rank[i_id] > rank[j_id] )
-        {
-            parent[j_id] = i_id;
-        }
-        else
-        {
-            parent[i_id] = j_id;
-            if ( rank[i_id] == rank[j_id] )
-            {
-                rank[j_id]++;
-            }
-        }
+        var sl = SetOf(left);
+        var sr = SetOf(right);
+        sl.Union(sr);
     }
 }
